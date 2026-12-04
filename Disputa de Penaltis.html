@@ -1,0 +1,475 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Disputa de Pênaltis</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Inter:wght@400;600&display=swap">
+<style>
+/* Layout: placar no topo, gol ao centro, painel de escolha embaixo. Visual de jogo noturno: gramado listrado, bola amarela. */
+:root {
+  --bg: #0b1812;
+  --panel: #12261c;
+  --line: #28503d;
+  --fg: #eef5ef;
+  --muted: #93b5a2;
+  --accent: #ffd23f;
+  --goal: #3ddc84;
+  --miss: #ff6b57;
+  --kit: #ff8a3d;
+  --font-display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --font-body: "Inter", system-ui, sans-serif;
+  color-scheme: dark;
+}
+[hidden] { display: none !important; }
+html, body { height: auto; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.45;
+  padding-block: 20px 32px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 720px; margin-inline: auto; display: flex; flex-direction: column; gap: 16px; }
+header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+h1 { font-family: var(--font-display); font-weight: 800; font-size: 2rem; letter-spacing: .02em; text-transform: uppercase; margin: 0; text-wrap: balance; }
+#round { font-family: var(--font-display); font-weight: 600; font-size: 1.1rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+
+.board { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 6px 14px; }
+.row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 10px 0; }
+.row + .row { border-top: 1px solid var(--line); }
+.role { font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); width: 5.2em; flex: none; }
+.row.active .role { color: var(--accent); }
+.name { flex: 1 1 7rem; min-width: 0; background: transparent; border: 0; border-bottom: 1px dashed transparent; color: var(--fg); font-family: var(--font-display); font-weight: 800; font-size: 1.5rem; padding: 0; }
+.name:hover:not(:disabled), .name:focus { border-bottom-color: var(--muted); outline: none; }
+.name:disabled { opacity: 1; }
+.pips { display: flex; gap: 6px; flex: none; }
+.pip { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line); box-sizing: border-box; }
+.pip.goal { background: var(--goal); border-color: var(--goal); }
+.pip.miss { border-color: var(--miss); background: linear-gradient(45deg, transparent 43%, var(--miss) 43% 57%, transparent 57%), linear-gradient(-45deg, transparent 43%, var(--miss) 43% 57%, transparent 57%); }
+.pip.now { border-color: var(--accent); }
+.score { font-family: var(--font-display); font-weight: 800; font-size: 2.2rem; line-height: 1; min-width: 1.2ch; text-align: right; margin-left: auto; font-variant-numeric: tabular-nums; }
+
+.stage { border-radius: 10px; overflow: hidden; border: 1px solid var(--line); background: #0a1510; }
+svg { display: block; width: 100%; height: auto; }
+.mv { transition: transform .6s cubic-bezier(.2,.75,.25,1); }
+.keeper-in { transition: transform .5s cubic-bezier(.2,.75,.25,1); transform-box: fill-box; transform-origin: center; }
+.noanim .mv, .noanim .keeper-in, .noanim #burst { transition: none !important; }
+#burst { opacity: 0; transition: opacity .25s ease .45s; font-family: var(--font-display); font-weight: 800; font-size: 34px; letter-spacing: .04em; text-anchor: middle; paint-order: stroke; stroke: #06100b; stroke-width: 4px; }
+#burst.show { opacity: 1; }
+.zone { fill: transparent; transition: fill .25s ease; }
+.zone.hit { fill: rgba(61,220,132,.28); }
+.zone.saved { fill: rgba(255,107,87,.28); }
+
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 16px; display: flex; flex-direction: column; gap: 14px; min-height: 230px; }
+#prompt { font-family: var(--font-display); font-weight: 800; font-size: 1.7rem; line-height: 1.1; margin: 0; text-wrap: balance; }
+#sub { margin: 0; color: var(--muted); max-width: 52ch; }
+.choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+button { font: inherit; cursor: pointer; color: var(--fg); }
+.choice { background: #0d1f16; border: 2px solid var(--line); border-radius: 10px; padding: 14px 6px 12px; display: flex; flex-direction: column; align-items: center; gap: 2px; transition: border-color .15s, background .15s, transform .1s; }
+.choice b { font-family: var(--font-display); font-weight: 800; font-size: 3rem; line-height: 1; color: var(--accent); }
+.choice span { font-size: .85rem; color: var(--muted); }
+.choice:hover { border-color: var(--accent); background: #143023; }
+.choice:active { transform: scale(.97); }
+.cta { align-self: flex-start; background: var(--accent); color: #1a1500; border: 0; border-radius: 8px; padding: 12px 22px; font-weight: 600; font-size: 1rem; }
+.cta:hover { filter: brightness(1.08); }
+button:focus-visible, .name:focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
+.hint { font-size: .8rem; color: var(--muted); margin: 0; }
+#prompt.goal { color: var(--goal); }
+#prompt.saved { color: var(--miss); }
+.steps { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.step { width: 14px; height: 14px; border-radius: 4px; border: 2px solid var(--line); box-sizing: border-box; }
+.step.done { background: var(--accent); border-color: var(--accent); }
+.step.cur { border-color: var(--accent); }
+.step.gap { width: 10px; border: 0; background: none; }
+.row2 { display: flex; gap: 10px; flex-wrap: wrap; }
+.ghost { background: transparent; border: 1px solid var(--line); border-radius: 8px; padding: 12px 18px; font-size: 1rem; color: var(--fg); }
+.ghost:hover { border-color: var(--accent); }
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: .92rem; }
+th { text-align: left; font-weight: 600; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding: 4px 8px 6px 0; }
+td { padding: 6px 8px 6px 0; border-top: 1px solid var(--line); white-space: nowrap; }
+td.g { color: var(--goal); font-weight: 600; } td.s { color: var(--miss); font-weight: 600; }
+@media (max-width: 420px) {
+  h1 { font-size: 1.6rem; }
+  .choice b { font-size: 2.4rem; }
+  #prompt { font-size: 1.5rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mv, .keeper-in, #burst { transition: none !important; }
+}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Disputa de Pênaltis</h1>
+    <div id="round">Rodada 1 de 5</div>
+  </header>
+
+  <section class="board" aria-label="Placar">
+    <div class="row" id="row0">
+      <span class="role" id="role0"></span>
+      <input class="name" id="p0name" value="Jogador 1" maxlength="14" aria-label="Nome do jogador 1">
+      <div class="pips" id="pips0"></div>
+      <div class="score" id="score0">0</div>
+    </div>
+    <div class="row" id="row1">
+      <span class="role" id="role1"></span>
+      <input class="name" id="p1name" value="Jogador 2" maxlength="14" aria-label="Nome do jogador 2">
+      <div class="pips" id="pips1"></div>
+      <div class="score" id="score1">0</div>
+    </div>
+  </section>
+
+  <div class="stage" id="stage">
+    <svg id="svg" viewBox="0 0 400 250" role="img" aria-label="Gol com três áreas: esquerda, meio e direita">
+      <defs>
+        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#0a1a2a"/><stop offset="1" stop-color="#143a34"/>
+        </linearGradient>
+        <pattern id="net" width="10" height="10" patternUnits="userSpaceOnUse">
+          <path d="M10 0H0V10" fill="none" stroke="#ffffff" stroke-opacity=".16" stroke-width="1"/>
+        </pattern>
+        <pattern id="grass" width="60" height="50" patternUnits="userSpaceOnUse">
+          <rect width="30" height="50" fill="#1b5a38"/><rect x="30" width="30" height="50" fill="#17502f"/>
+        </pattern>
+      </defs>
+      <rect width="400" height="200" fill="url(#sky)"/>
+      <rect y="200" width="400" height="50" fill="url(#grass)"/>
+      <rect x="40" y="40" width="320" height="160" fill="url(#net)"/>
+      <rect class="zone" id="z0" x="40" y="40" width="106.67" height="160"/>
+      <rect class="zone" id="z1" x="146.67" y="40" width="106.66" height="160"/>
+      <rect class="zone" id="z2" x="253.33" y="40" width="106.67" height="160"/>
+      <path d="M146.67 40V200M253.33 40V200" stroke="#fff" stroke-opacity=".25" stroke-dasharray="4 5"/>
+      <g font-family="Barlow Condensed, sans-serif" font-weight="800" font-size="22" fill="#fff" fill-opacity=".3" text-anchor="middle">
+        <text x="93" y="68">E</text><text x="200" y="68">M</text><text x="307" y="68">D</text>
+      </g>
+      <path d="M40 200V40H360V200" fill="none" stroke="#f4f7f4" stroke-width="5" stroke-linejoin="round"/>
+      <circle cx="200" cy="236" r="2" fill="#fff" fill-opacity=".5"/>
+
+      <g id="keeper" class="mv" style="transform: translate(200px,198px)">
+        <g id="keeperIn" class="keeper-in">
+          <path d="M-8 0L-6 -24M8 0L6 -24" stroke="#223" stroke-width="7" stroke-linecap="round"/>
+          <path d="M-11 -52L-25 -74M11 -52L25 -74" stroke="var(--kit)" stroke-width="7" stroke-linecap="round"/>
+          <rect x="-12" y="-60" width="24" height="38" rx="7" fill="var(--kit)"/>
+          <circle cx="0" cy="-70" r="9" fill="#f1c9a5"/>
+          <circle cx="-25" cy="-76" r="5.5" fill="#fff"/><circle cx="25" cy="-76" r="5.5" fill="#fff"/>
+        </g>
+      </g>
+
+      <g id="ball" class="mv" style="transform: translate(200px,232px)">
+        <circle r="10" fill="#fff" stroke="#10201a" stroke-width="1.5"/>
+        <path d="M0 -4L3.8 -1.2L2.3 3.2H-2.3L-3.8 -1.2Z" fill="#10201a"/>
+        <path d="M0 -4V-10M3.8 -1.2L9.5 -3M2.3 3.2L6 8M-2.3 3.2L-6 8M-3.8 -1.2L-9.5 -3" stroke="#10201a" stroke-width="1.2"/>
+      </g>
+      <text id="burst" x="200" y="31"></text>
+    </svg>
+  </div>
+
+  <section class="panel" aria-live="polite">
+    <h2 id="prompt"></h2>
+    <p id="sub"></p>
+    <div class="steps" id="steps"></div>
+    <div class="choices" id="choices">
+      <button class="choice" data-z="0"><b>E</b><span>Esquerda</span></button>
+      <button class="choice" data-z="1"><b>M</b><span>Meio</span></button>
+      <button class="choice" data-z="2"><b>D</b><span>Direita</span></button>
+    </div>
+    <div class="row2">
+      <button class="ghost" id="backBtn" hidden>Desfazer última</button>
+      <button class="cta" id="passBtn" hidden>Sou o outro jogador, estou pronto</button>
+      <button class="ghost" id="skipBtn" hidden>Pular animação</button>
+      <button class="cta" id="nextBtn" hidden>Próxima cobrança</button>
+      <button class="cta" id="tieBtn" hidden>Desempate</button>
+      <button class="cta" id="againBtn" hidden>Jogar de novo</button>
+    </div>
+    <div class="tablewrap" id="tablewrap" hidden></div>
+    <p class="hint" id="hint">Toque nos botões ou use as teclas E, M e D.</p>
+  </section>
+</div>
+
+<script>
+(function () {
+  var LOC = ['na esquerda', 'no meio', 'na direita'];
+  var L = ['E', 'M', 'D'];
+  var ZX = [93, 200, 307];
+  var ZY = [112, 92, 112];
+  var $ = function (id) { return document.getElementById(id); };
+  var S, token = 0;
+
+  function pname(i) { return ($('p' + i + 'name').value || '').trim() || 'Jogador ' + (i + 1); }
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, S && S.skip ? 0 : ms); }); }
+
+  function newGame() {
+    token++;
+    S = { score: [0, 0], hist: [[], []], log: [], N: 5, round0: 0, picks: null, e: 0, phase: 'entry', winner: -1, tie: false, skip: false, kp: -1, sh: -1, label: '', sudden: false, tk: 0 };
+    startEntry();
+  }
+  function startEntry() {
+    S.picks = [{ kick: [], save: [] }, { kick: [], save: [] }];
+    S.e = 0; S.phase = 'entry'; S.skip = false; S.tie = false; S.winner = -1; S.sh = -1; S.kp = -1;
+    resetStage(); render();
+  }
+
+  function resetStage() {
+    var svg = $('svg');
+    svg.classList.add('noanim');
+    $('ball').style.transform = 'translate(200px,232px)';
+    $('keeper').style.transform = 'translate(200px,198px)';
+    $('keeperIn').style.transform = '';
+    $('burst').classList.remove('show');
+    [0, 1, 2].forEach(function (i) { $('z' + i).setAttribute('class', 'zone'); });
+    void svg.getBoundingClientRect();
+    svg.classList.remove('noanim');
+  }
+
+  function pips(i) {
+    var slots = Math.max(5, S.hist[i].length);
+    var out = '';
+    for (var n = 0; n < slots; n++) {
+      var h = S.hist[i][n];
+      var cls = h === true ? 'goal' : h === false ? 'miss' : '';
+      var label = h === true ? 'gol' : h === false ? 'defendido' : 'pendente';
+      out += '<span class="pip ' + cls + '" role="img" aria-label="' + label + '"></span>';
+    }
+    return out;
+  }
+
+  function stepsHtml(done, N) {
+    var out = '';
+    for (var n = 0; n < 2 * N; n++) {
+      if (n === N) out += '<span class="step gap"></span>';
+      out += '<span class="step' + (n < done ? ' done' : n === done ? ' cur' : '') + '"></span>';
+    }
+    return out;
+  }
+
+  function tableHtml() {
+    var rows = S.log.map(function (x, i) {
+      return '<tr><td>' + (x.r + 1) + '</td><td>' + esc(pname(x.sh)) + '</td><td>' + L[x.shot] + '</td><td>' + L[x.save] + '</td><td class="' + (x.goal ? 'g' : 's') + '">' + (x.goal ? 'Gol' : 'Defesa') + '</td></tr>';
+    }).join('');
+    return '<table><thead><tr><th>Cobr.</th><th>Batedor</th><th>Chute</th><th>Goleiro pulou</th><th>Resultado</th></tr></thead><tbody>' + rows + '</tbody></table>';
+  }
+  function esc(t) { return t.replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  function show(id, on) { $(id).hidden = !on; }
+
+  function render() {
+    var p = S.phase, N = S.N;
+    var prompt = $('prompt'), sub = $('sub');
+    prompt.className = '';
+    var tp = p === 'tshoot' || p === 'tdefend';
+    var tAny = tp || p === 'tpass' || p === 'treveal' || p === 'tresult';
+    $('round').textContent = S.sudden ? 'Desempate alternado' : 'Série de ' + N + ' cobranças';
+    [0, 1].forEach(function (i) {
+      $('pips' + i).innerHTML = pips(i);
+      $('score' + i).textContent = S.score[i];
+      $('p' + i + 'name').disabled = p !== 'entry' || S.e !== 0 || S.picks[0].kick.length + S.picks[0].save.length > 0 || S.sudden;
+      var role = '';
+      if (p === 'entry') role = i === S.e ? 'Escolhendo' : 'Não olhe';
+      else if ((p === 'replay' && S.sh >= 0) || tAny) role = i === S.sh ? 'Batedor' : 'Goleiro';
+      else if (p === 'done' && S.winner === i) role = 'Campeão';
+      $('role' + i).textContent = role;
+      $('row' + i).classList.toggle('active', (p === 'entry' && i === S.e) || ((p === 'replay' || tAny) && i === S.sh));
+    });
+
+    show('choices', p === 'entry' || tp);
+    show('steps', p === 'entry');
+    show('hint', p === 'entry' || tp);
+    show('backBtn', false);
+    show('passBtn', p === 'pass' || p === 'tpass');
+    show('nextBtn', p === 'tresult');
+    show('skipBtn', p === 'replay');
+    show('tieBtn', p === 'done' && S.tie);
+    show('againBtn', p === 'done');
+    show('tablewrap', p === 'done');
+
+    if (p === 'entry') {
+      var c = S.picks[S.e], k = c.kick.length, sv = c.save.length, total = k + sv;
+      var kicking = k < N, i = (kicking ? k : sv) + 1;
+      prompt.textContent = (kicking ? 'Chute ' : 'Defesa ') + i + ' de ' + N + ': ' + (kicking ? 'onde você bate?' : 'para onde você pula?');
+      sub.textContent = pname(S.e) + ', escolha em segredo. ' + pname(1 - S.e) + ' não pode olhar. Primeiro os ' + N + ' chutes, depois as ' + N + ' defesas.';
+      $('steps').innerHTML = stepsHtml(total, N);
+      show('backBtn', total > 0);
+    } else if (p === 'pass') {
+      prompt.textContent = 'Tudo escolhido. Passe o aparelho para ' + pname(1) + '.';
+      $('passBtn').textContent = 'Sou o outro jogador, estou pronto';
+      sub.textContent = 'Agora é a vez de ' + pname(1) + ' escolher os ' + N + ' chutes e as ' + N + ' defesas.';
+      $('passBtn').focus({ preventScroll: true });
+    } else if (p === 'tshoot') {
+      prompt.textContent = pname(S.sh) + ', onde você vai chutar?';
+      sub.textContent = pname(S.kp) + ' (goleiro), não olhe a tela. A escolha fica em segredo.';
+    } else if (p === 'tpass') {
+      prompt.textContent = 'Chute escolhido. Passe o aparelho para ' + pname(S.kp) + '.';
+      sub.textContent = 'Quando o goleiro estiver com o aparelho, é só tocar no botão.';
+      $('passBtn').textContent = 'Sou o goleiro, estou pronto';
+      $('passBtn').focus({ preventScroll: true });
+    } else if (p === 'tdefend') {
+      prompt.textContent = pname(S.kp) + ', para onde você pula?';
+      sub.textContent = 'Acertou o canto do chute, defendeu. Errou, é gol.';
+    } else if (p === 'treveal') {
+      prompt.textContent = pname(S.sh) + ' bate, ' + pname(S.kp) + ' defende';
+      sub.textContent = 'Desempate, cobrança ' + (S.round0 + Math.floor(S.tk / 2) + 1);
+    } else if (p === 'tresult') {
+      var tg = S.tshot !== S.tsave;
+      prompt.className = tg ? 'goal' : 'saved';
+      prompt.textContent = tg ? 'GOL de ' + pname(S.sh) + '!' : 'Defendeu, ' + pname(S.kp) + '!';
+      sub.textContent = 'Chute ' + LOC[S.tshot] + ', goleiro pulou ' + LOC[S.tsave] + '.';
+      $('nextBtn').textContent = S.endAfter ? 'Ver resultado final' : 'Próxima cobrança';
+      $('nextBtn').focus({ preventScroll: true });
+    } else if (p === 'replay') {
+      prompt.textContent = S.label;
+      sub.textContent = S.subtext || '';
+    } else if (p === 'done') {
+      var t0 = S.score[0], t1 = S.score[1];
+      if (S.winner >= 0) {
+        prompt.textContent = pname(S.winner) + ' venceu por ' + t0Max() + ' a ' + t0Min() + '!';
+        prompt.className = 'goal';
+        sub.textContent = 'Resultado final da disputa. Veja abaixo cada cobrança.';
+      } else {
+        prompt.textContent = 'Empate em ' + t0 + ' a ' + t1 + '.';
+        sub.textContent = 'No desempate, as cobranças são alternadas: um bate, o outro defende, e depois trocam. Quem abrir vantagem ao fim de uma rodada vence.';
+      }
+      $('tablewrap').innerHTML = tableHtml();
+      (S.tie ? $('tieBtn') : $('againBtn')).focus({ preventScroll: true });
+    }
+  }
+  function t0Max() { return Math.max(S.score[0], S.score[1]); }
+  function t0Min() { return Math.min(S.score[0], S.score[1]); }
+
+  function choose(z) {
+    if (S.phase === 'tshoot') { S.tshot = z; S.phase = 'tpass'; render(); return; }
+    if (S.phase === 'tdefend') { S.tsave = z; treveal(); return; }
+    if (S.phase !== 'entry') return;
+    var c = S.picks[S.e];
+    if (c.kick.length < S.N) c.kick.push(z); else c.save.push(z);
+    if (c.kick.length + c.save.length === 2 * S.N) {
+      if (S.e === 0) S.phase = 'pass';
+      else { S.phase = 'replay'; render(); play(); return; }
+    }
+    render();
+  }
+
+  function undo() {
+    if (S.phase !== 'entry') return;
+    var c = S.picks[S.e];
+    if (c.save.length) c.save.pop(); else c.kick.pop();
+    render();
+  }
+
+  async function play() {
+    var my = ++token;
+    var N = S.N;
+    for (var k = 0; k < 2 * N; k++) {
+      if (my !== token) return;
+      var sh = k % 2, kp = 1 - sh, r = Math.floor(k / 2);
+      var shot = S.picks[sh].kick[r], save = S.picks[kp].save[r];
+      var goal = shot !== save;
+      S.sh = sh; S.kp = kp;
+      S.label = pname(sh) + ' bate, ' + pname(kp) + ' defende';
+      S.subtext = 'Cobrança ' + (S.round0 + r + 1);
+      $('prompt').className = '';
+      render();
+      resetStage();
+      await sleep(350);
+      if (!S.skip) animate(shot, save, goal);
+      await sleep(1150);
+      S.hist[sh].push(goal);
+      if (goal) S.score[sh]++;
+      S.log.push({ r: S.round0 + r, sh: sh, shot: shot, save: save, goal: goal });
+      render();
+      $('prompt').className = goal ? 'goal' : 'saved';
+      $('prompt').textContent = goal ? 'GOL de ' + pname(sh) + '!' : 'Defendeu, ' + pname(kp) + '!';
+      $('sub').textContent = 'Chute ' + LOC[shot] + ', goleiro pulou ' + LOC[save] + '.';
+      await sleep(850);
+    }
+    if (my !== token) return;
+    resetStage();
+    var s0 = S.score[0], s1 = S.score[1];
+    S.winner = s0 === s1 ? -1 : s0 > s1 ? 0 : 1;
+    S.tie = S.winner < 0;
+    S.phase = 'done';
+    S.sh = -1; S.kp = -1;
+    render();
+  }
+
+  function treveal() {
+    var sh = S.sh, kp = S.kp, shot = S.tshot, save = S.tsave, goal = shot !== save;
+    S.phase = 'treveal';
+    render();
+    animate(shot, save, goal);
+    setTimeout(function () {
+      S.hist[sh].push(goal);
+      if (goal) S.score[sh]++;
+      S.log.push({ r: S.round0 + Math.floor(S.tk / 2), sh: sh, shot: shot, save: save, goal: goal });
+      S.endAfter = S.tk % 2 === 1 && S.score[0] !== S.score[1];
+      S.phase = 'tresult';
+      render();
+    }, 1400);
+  }
+
+  function tnext() {
+    if (S.endAfter) {
+      S.winner = S.score[0] > S.score[1] ? 0 : 1;
+      S.tie = false;
+      S.phase = 'done';
+      S.sh = -1; S.kp = -1;
+      resetStage();
+      render();
+      return;
+    }
+    S.tk++;
+    S.sh = S.tk % 2; S.kp = 1 - S.sh;
+    S.phase = 'tshoot';
+    resetStage();
+    render();
+  }
+
+  function animate(shot, save, goal) {
+    $('ball').style.transform = 'translate(' + ZX[shot] + 'px,' + ZY[shot] + 'px) scale(.75)';
+    var kx = ZX[save], ky = 198, rot = 0;
+    if (save === 0) { rot = -75; ky = 188; kx = 100; }
+    if (save === 2) { rot = 75; ky = 188; kx = 300; }
+    if (save === 1) { ky = 178; }
+    $('keeper').style.transform = 'translate(' + kx + 'px,' + ky + 'px)';
+    $('keeperIn').style.transform = 'rotate(' + rot + 'deg)';
+    var b = $('burst');
+    b.textContent = goal ? 'GOOOL!' : 'DEFENDEU!';
+    b.setAttribute('fill', goal ? '#3ddc84' : '#ff6b57');
+    $('z' + shot).setAttribute('class', 'zone ' + (goal ? 'hit' : 'saved'));
+    b.classList.add('show');
+  }
+
+  document.querySelectorAll('.choice').forEach(function (btn) {
+    btn.addEventListener('click', function () { choose(+btn.getAttribute('data-z')); });
+  });
+  $('backBtn').addEventListener('click', undo);
+  $('passBtn').addEventListener('click', function () {
+    if (S.phase === 'tpass') { S.phase = 'tdefend'; render(); return; }
+    S.e = 1; S.phase = 'entry'; render();
+  });
+  $('nextBtn').addEventListener('click', tnext);
+  $('skipBtn').addEventListener('click', function () { S.skip = true; });
+  $('againBtn').addEventListener('click', newGame);
+  $('tieBtn').addEventListener('click', function () {
+    S.sudden = true; S.tie = false; S.winner = -1; S.round0 = S.hist[0].length; S.tk = 0;
+    S.sh = 0; S.kp = 1; S.phase = 'tshoot';
+    resetStage(); render();
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.target && e.target.tagName === 'INPUT') return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (S.phase !== 'entry' && S.phase !== 'tshoot' && S.phase !== 'tdefend') return;
+    var k = e.key.toLowerCase(), z = -1;
+    if (k === 'e' || k === 'arrowleft') z = 0;
+    else if (k === 'm' || k === 'arrowup' || k === 'arrowdown') z = 1;
+    else if (k === 'd' || k === 'arrowright') z = 2;
+    if (z >= 0) { e.preventDefault(); choose(z); }
+  });
+
+  newGame();
+})();
+</script>
